@@ -281,13 +281,13 @@ export function ShareConsent(props: { checked: boolean; state: string; onChange:
         <span>Add my games to the combined team stats for {props.state || 'my state'}</span>
       </label>
       <div className="share-details">
-        <p>Optional. Turning it on lets you see every team’s top penalties and most-penalized players across all officials in your state who share.</p>
+        <p>Optional. Turning it on lets you see every team’s most-called penalties across all officials in your state who share.</p>
         <ul>
           <li>
-            <b>Shared:</b> game date, schools, final score, and for each foul the team, code, jersey number, quarter and whether it was accepted.
+            <b>Shared:</b> game date, schools, final score, and for each foul the team, code, quarter and whether it was accepted.
           </li>
           <li>
-            <b>Never shared:</b> your name, your crew, clock times, notes, or the referee’s email.
+            <b>Never shared:</b> jersey numbers, your name, your crew, clock times, notes, or the referee’s email.
           </li>
           <li>Only signed-in officials in your state who also share can see the combined stats.</li>
           <li>Turning it off removes everything you shared.</li>
@@ -578,8 +578,8 @@ export function PrivacyScreen(props: { onBack: () => void }) {
         <h3>Combined state team stats (only if you opt in)</h3>
         <p>
           If you turn on sharing in your profile, a reduced copy of each finished game is added to your state’s combined stats: the date, the two schools,
-          the final score, and for each foul the team, code, jersey number, quarter and result. Your name, crew, clock times, notes and the referee’s email
-          are not included. Only signed-in officials in the same state who also share can see the combined stats. Turning sharing off, or deleting your
+          the final score, and for each foul the team, code, quarter and result. Jersey numbers, your name, crew, clock times, notes and the referee’s
+          email are not included, so the combined stats never identify a player. Only signed-in officials in the same state who also share can see the combined stats. Turning sharing off, or deleting your
           account, removes your shared copies.
         </p>
         <h3>Report links</h3>

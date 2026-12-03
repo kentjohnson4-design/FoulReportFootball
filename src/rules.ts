@@ -60,13 +60,29 @@ export function clockError(v: string): string {
 
 export const halfOf = (q: Quarter): 1 | 2 | 'OT' => (q <= 2 ? 1 : q <= 4 ? 2 : 'OT');
 
-export function timeoutsUsed(game: Game, team: Team, half: 1 | 2 | 'OT') {
-  return game.timeouts.filter((t) => t.team === team && halfOf(t.quarter) === half);
+/** NFHS: each team gets one timeout in each overtime period; regulation timeouts don't carry over. */
+export const TIMEOUTS_PER_OT = 1;
+
+/** The overtime period a timeout belongs to (records made before periods were tracked count as OT 1). */
+export const otOf = (t: { ot?: number }) => t.ot ?? 1;
+export const otLabel = (n: number) => `OT ${n}`;
+
+/** Every overtime period that has been played or has a timeout recorded in it. */
+export function otPeriods(game: Game): number[] {
+  const inOT = game.currentQuarter === 5 || game.timeouts.some((t) => t.quarter === 5);
+  const n = Math.max(inOT ? 1 : 0, game.otPeriod ?? 0, ...game.timeouts.filter((t) => t.quarter === 5).map(otOf));
+  return Array.from({ length: n }, (_, i) => i + 1);
 }
 
-export function timeoutsLeft(game: Game, team: Team, q: Quarter): number | null {
+/** Timeouts a team used in a half, or in one overtime period (all of OT when ot is omitted). */
+export function timeoutsUsed(game: Game, team: Team, half: 1 | 2 | 'OT', ot?: number) {
+  return game.timeouts.filter((t) => t.team === team && halfOf(t.quarter) === half && (half !== 'OT' || ot == null || otOf(t) === ot));
+}
+
+/** Timeouts a team has left in the current half, or in the current overtime period. */
+export function timeoutsLeft(game: Game, team: Team, q: Quarter): number {
   const half = halfOf(q);
-  if (half === 'OT') return null;
+  if (half === 'OT') return TIMEOUTS_PER_OT - timeoutsUsed(game, team, 'OT', game.otPeriod ?? 1).length;
   return TIMEOUTS_PER_HALF - timeoutsUsed(game, team, half).length;
 }
 

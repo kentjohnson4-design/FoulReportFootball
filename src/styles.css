@@ -237,6 +237,9 @@ h3 { font-size: 15px; text-transform: uppercase; letter-spacing: 0.04em; color: 
 .to-slots { display: flex; gap: 8px; flex-wrap: wrap; }
 .to-slot { min-width: 84px; min-height: 40px; display: inline-flex; align-items: center; justify-content: center; border: 1px dashed var(--border); border-radius: 8px; color: var(--muted); font-size: 14px; }
 .to-slot.used { border-style: solid; background: var(--surface-2); color: var(--text); font-weight: 600; cursor: pointer; }
+.to-slot.over { border-color: var(--danger); color: var(--danger); }
+.ot-step { display: flex; align-items: center; gap: 2px; }
+.ot-step b { min-width: 44px; text-align: center; }
 
 /* Code picker */
 .code-search { font-size: 18px; }

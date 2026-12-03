@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { reportIssues, teamName, timeoutsUsed, TIMEOUTS_PER_HALF } from './rules';
+import { otLabel, reportIssues, teamName, timeoutsUsed, TIMEOUTS_PER_HALF } from './rules';
 import { nowHHMM } from './store';
 import type { Game, PeriodKey, Quarter, Team } from './types';
 import { Chips, Field, Modal, WallTimeInput } from './ui';
@@ -36,7 +36,8 @@ export function PeriodEndModal(props: {
   };
 
   const halfIssues = reportIssues(game).filter((s) => s.startsWith('Foul') && (!isHalftime || /\((Q1|Q2) /.test(s)));
-  const title = period === 5 ? 'End of overtime' : isEnd ? 'End of the 4th quarter' : isHalftime ? 'Halftime' : `End of Q${period}`;
+  const ot = game.otPeriod ?? 1;
+  const title = period === 5 ? `End of ${otLabel(ot)}` : isEnd ? 'End of the 4th quarter' : isHalftime ? 'Halftime' : `End of Q${period}`;
 
   const footer = isEnd ? (
     <>
@@ -51,12 +52,18 @@ export function PeriodEndModal(props: {
                 homeScore,
                 awayScore,
                 currentQuarter: 5,
+                otPeriod: 1,
               },
               false,
             )
           }
         >
           Tied: overtime
+        </button>
+      )}
+      {period === 5 && (
+        <button type="button" className="btn" onClick={() => props.onDone({ homeScore, awayScore, otPeriod: ot + 1 }, false)}>
+          Still tied: {otLabel(ot + 1)}
         </button>
       )}
       <span className="spacer" />

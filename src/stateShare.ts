@@ -2,10 +2,18 @@ import { schoolKey } from './stats';
 import { migrate, todayISO } from './store';
 import type { Game, Quarter, Status, Team } from './types';
 
+export interface SharedFoul {
+  team: Team;
+  code: string;
+  status: Status;
+  quarter: Quarter;
+}
+
 /**
  * The part of a game that is shared with other consenting officials in the same state:
- * schools, date, score and each foul's team, code, jersey number, quarter and result.
- * Crew names, clock times, notes and the referee's email are never shared.
+ * schools, date, score and each foul's team, code, quarter and result. Jersey numbers,
+ * crew names, clock times, notes and the referee's email are never shared, so nothing
+ * in the shared stats points to an individual player.
  */
 export interface SharedGame {
   owner: string;
@@ -16,7 +24,7 @@ export interface SharedGame {
   away: string;
   homeScore: string;
   awayScore: string;
-  fouls: { team: Team; code: string; player: string; status: Status; quarter: Quarter }[];
+  fouls: SharedFoul[];
   updatedAt: number;
 }
 
@@ -35,7 +43,7 @@ export function toShared(uid: string, g: Game): SharedGame {
     awayScore: g.awayScore,
     fouls: g.fouls
       .filter((f) => f.team && f.code)
-      .map((f) => ({ team: f.team as Team, code: f.code, player: f.player, status: f.status, quarter: f.quarter })),
+      .map((f) => ({ team: f.team as Team, code: f.code, status: f.status, quarter: f.quarter })),
     updatedAt: g.updatedAt,
   };
 }
@@ -54,6 +62,12 @@ export function dedupeShared(list: SharedGame[]): SharedGame[] {
   return [...best.values()];
 }
 
+/**
+ * Copies shared before jersey numbers were dropped still carry a player field. They are
+ * treated as out of date so the owner's app uploads a clean copy over them.
+ */
+export const hasPlayerData = (g: SharedGame) => (g.fouls ?? []).some((f) => 'player' in f);
+
 /** Turns shared records into game objects so the existing team stats can use them. */
 export function sharedToGames(list: SharedGame[]): Game[] {
   return list.map((s, i) =>
@@ -67,7 +81,20 @@ export function sharedToGames(list: SharedGame[]): Game[] {
       status: 'final',
       createdAt: s.updatedAt,
       updatedAt: s.updatedAt,
-      fouls: s.fouls.map((f, j) => ({ ...f, id: `${i}-${j}`, time: '', side: '', official: '', note: '', createdAt: j })),
+      // Rebuilt field by field so a jersey number left on an older shared copy is never shown.
+      fouls: s.fouls.map((f, j) => ({
+        team: f.team,
+        code: f.code,
+        status: f.status,
+        quarter: f.quarter,
+        player: '',
+        id: `${i}-${j}`,
+        time: '',
+        side: '',
+        official: '',
+        note: '',
+        createdAt: j,
+      })),
     }),
   );
 }

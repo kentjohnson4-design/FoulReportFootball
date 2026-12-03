@@ -29,6 +29,8 @@ export interface Timeout {
   id: string;
   team: Team;
   quarter: Quarter;
+  /** Which overtime period (1, 2, …) when quarter is 5. Absent means the first. */
+  ot?: number;
   time: string;
   createdAt: number;
 }
@@ -68,6 +70,8 @@ export interface Game {
   fouls: Foul[];
   timeouts: Timeout[];
   currentQuarter: Quarter;
+  /** The overtime period being played (1, 2, …) once the game is in OT. */
+  otPeriod?: number;
   status: 'in-progress' | 'final';
   notes: string;
   sentLog: SendRecord[];

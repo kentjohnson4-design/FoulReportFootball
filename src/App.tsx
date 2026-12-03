@@ -408,7 +408,7 @@ function Home(props: {
             <section className="card">
               <h3>Statewide team stats</h3>
               <p>
-                See every team’s most-called penalties and most-penalized players, combined from all officials in your state who share their games.
+                See every team’s most-called penalties, combined from all officials in your state who share their games.
               </p>
               <p className="muted small">
                 {props.user

@@ -3,7 +3,7 @@ import { CODE_MAP } from './data/codes';
 import { FoulForm } from './FoulForm';
 import { InfoTab } from './InfoTab';
 import { PeriodEndModal } from './PeriodEnd';
-import { clockError, discipline, halfOf, playerLabel, sidelineCount, teamName, timeoutsLeft, timeoutsUsed, TIMEOUTS_PER_HALF } from './rules';
+import { clockError, discipline, halfOf, otLabel, otOf, otPeriods, playerLabel, sidelineCount, teamName, timeoutsLeft, timeoutsUsed, TIMEOUTS_PER_HALF, TIMEOUTS_PER_OT } from './rules';
 import { uid } from './store';
 import type { Foul, Game, Quarter, Team, Timeout } from './types';
 import { QUARTERS, STATUS_NAMES, quarterLabel } from './types';
@@ -62,7 +62,7 @@ export function GameView(props: { game: Game; allGames: Game[]; onChange: (g: Ga
   };
 
   const q = game.currentQuarter;
-  const endLabel = q === 5 ? 'End OT' : q === 4 ? 'End game' : q === 2 ? 'Halftime' : `End Q${q}`;
+  const endLabel = q === 5 ? `End ${otLabel(game.otPeriod ?? 1)}` : q === 4 ? 'End game' : q === 2 ? 'Halftime' : `End Q${q}`;
 
   return (
     <div className="game">
@@ -85,19 +85,30 @@ export function GameView(props: { game: Game; allGames: Game[]; onChange: (g: Ga
       <div className="quarterbar">
         <Chips<Quarter> label="Current quarter" options={QUARTERS} value={q} onChange={(v) => v && pickQuarter(v as Quarter)} render={quarterLabel} />
         <div className="quarter-side">
-          <div className="to-left" aria-label="Timeouts left this half">
-            {halfOf(q) === 'OT' ? (
-              <span>OT: 1 TO per team per period</span>
-            ) : (
-              <>
-                <span>
-                  TO left H <b>{timeoutsLeft(game, 'H', q)}</b>
-                </span>
-                <span>
-                  V <b>{timeoutsLeft(game, 'V', q)}</b>
-                </span>
-              </>
-            )}
+          {q === 5 && (
+            <div className="ot-step" aria-label="Overtime period">
+              <button
+                type="button"
+                className="btn small ghost"
+                aria-label="Previous overtime period"
+                disabled={(game.otPeriod ?? 1) <= 1}
+                onClick={() => update({ otPeriod: (game.otPeriod ?? 1) - 1 })}
+              >
+                ‹
+              </button>
+              <b>{otLabel(game.otPeriod ?? 1)}</b>
+              <button type="button" className="btn small ghost" aria-label="Next overtime period" onClick={() => update({ otPeriod: (game.otPeriod ?? 1) + 1 })}>
+                ›
+              </button>
+            </div>
+          )}
+          <div className="to-left" aria-label={q === 5 ? 'Timeouts left this overtime period' : 'Timeouts left this half'}>
+            <span>
+              TO left H <b>{timeoutsLeft(game, 'H', q)}</b>
+            </span>
+            <span>
+              V <b>{timeoutsLeft(game, 'V', q)}</b>
+            </span>
           </div>
           <button type="button" className="btn small" onClick={() => setEnding(q)}>
             {endLabel}
@@ -261,7 +272,15 @@ function TimeoutsTab(props: { game: Game; update: (p: Partial<Game>) => void }) 
   const [edit, setEdit] = useState<Timeout | null>(null);
   const isNew = edit && !game.timeouts.some((t) => t.id === edit.id);
 
-  const add = (team: Team) => setEdit({ id: uid(), team, quarter: game.currentQuarter, time: '', createdAt: Date.now() });
+  const add = (team: Team) =>
+    setEdit({
+      id: uid(),
+      team,
+      quarter: game.currentQuarter,
+      ...(game.currentQuarter === 5 ? { ot: game.otPeriod ?? 1 } : {}),
+      time: '',
+      createdAt: Date.now(),
+    });
   const save = () => {
     if (!edit) return;
     update({ timeouts: isNew ? [...game.timeouts, edit] : game.timeouts.map((t) => (t.id === edit.id ? edit : t)) });
@@ -283,28 +302,39 @@ function TimeoutsTab(props: { game: Game; update: (p: Partial<Game>) => void }) 
                 + Timeout
               </button>
             </div>
-            {([1, 2, 'OT'] as const).map((h) => {
-              const used = timeoutsUsed(game, team, h);
-              const slots = h === 'OT' ? Math.max(used.length, 1) : TIMEOUTS_PER_HALF;
-              return (
-                <div key={h} className={`to-half ${curHalf === h ? 'current' : ''}`}>
-                  <span className="to-label">{h === 'OT' ? 'OT' : `Half ${h}`}</span>
-                  <div className="to-slots">
-                    {Array.from({ length: slots }, (_, i) => used[i]).map((t, i) =>
-                      t ? (
-                        <button type="button" key={t.id} className="to-slot used" onClick={() => setEdit(t)}>
-                          {quarterLabel(t.quarter)} {t.time || '—'}
-                        </button>
-                      ) : (
-                        <span key={i} className="to-slot">
-                          —
-                        </span>
-                      ),
-                    )}
-                  </div>
+            {[
+              ...([1, 2] as const).map((h) => ({ key: `h${h}`, label: `Half ${h}`, used: timeoutsUsed(game, team, h), slots: TIMEOUTS_PER_HALF, current: curHalf === h })),
+              ...otPeriods(game).map((n) => ({
+                key: `ot${n}`,
+                label: otLabel(n),
+                used: timeoutsUsed(game, team, 'OT', n),
+                slots: TIMEOUTS_PER_OT,
+                current: curHalf === 'OT' && (game.otPeriod ?? 1) === n,
+              })),
+            ].map((row) => (
+              <div key={row.key} className={`to-half ${row.current ? 'current' : ''}`}>
+                <span className="to-label">{row.label}</span>
+                <div className="to-slots">
+                  {Array.from({ length: Math.max(row.slots, row.used.length) }, (_, i) => row.used[i]).map((t, i) =>
+                    t ? (
+                      <button
+                        type="button"
+                        key={t.id}
+                        className={`to-slot used ${i >= row.slots ? 'over' : ''}`}
+                        title={i >= row.slots ? 'More timeouts than allowed: check this one' : undefined}
+                        onClick={() => setEdit(t)}
+                      >
+                        {t.quarter === 5 ? otLabel(otOf(t)) : quarterLabel(t.quarter)} {t.time || '—'}
+                      </button>
+                    ) : (
+                      <span key={i} className="to-slot">
+                        —
+                      </span>
+                    ),
+                  )}
                 </div>
-              );
-            })}
+              </div>
+            ))}
           </section>
         );
       })}
@@ -336,8 +366,29 @@ function TimeoutsTab(props: { game: Game; update: (p: Partial<Game>) => void }) 
           }
         >
           <Group label="Quarter">
-            <Chips<Quarter> label="Quarter" options={QUARTERS} value={edit.quarter} onChange={(v) => v && setEdit({ ...edit, quarter: v as Quarter })} render={quarterLabel} />
+            <Chips<Quarter>
+              label="Quarter"
+              options={QUARTERS}
+              value={edit.quarter}
+              onChange={(v) => {
+                if (!v) return;
+                const { ot: _ot, ...rest } = edit;
+                setEdit(v === 5 ? { ...rest, quarter: 5, ot: edit.ot ?? game.otPeriod ?? 1 } : { ...rest, quarter: v as Quarter });
+              }}
+              render={quarterLabel}
+            />
           </Group>
+          {edit.quarter === 5 && (
+            <Group label="Overtime period">
+              <Chips<number>
+                label="Overtime period"
+                options={Array.from({ length: Math.max(otPeriods(game).length, otOf(edit)) + 1 }, (_, i) => i + 1)}
+                value={otOf(edit)}
+                onChange={(v) => v && setEdit({ ...edit, ot: v as number })}
+                render={otLabel}
+              />
+            </Group>
+          )}
           <Field label="Game clock" error={clockError(edit.time)}>
             <ClockInput value={edit.time} onChange={(time) => setEdit({ ...edit, time })} />
           </Field>

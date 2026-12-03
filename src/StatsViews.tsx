@@ -98,7 +98,7 @@ export function OfficialsView(props: { games: Game[]; onOpen: (id: string) => vo
   );
 }
 
-function TeamLeaders(props: { fouls: Foul[]; games: number }) {
+function TeamLeaders(props: { fouls: Foul[]; games: number; showPlayers: boolean }) {
   const pens = topPenalties(props.fouls, 5);
   const players = topPlayers(props.fouls, 5);
   if (!pens.length) return <p className="muted small">No fouls recorded against this team.</p>;
@@ -129,9 +129,10 @@ function TeamLeaders(props: { fouls: Foul[]; games: number }) {
           </tbody>
         </table>
       </div>
-      <div>
-        <h4>Most penalized players</h4>
-        {players.length === 0 ? (
+      {props.showPlayers && (
+        <div>
+          <h4>Most penalized players</h4>
+          {players.length === 0 ? (
           <p className="muted small">No fouls with a player number yet.</p>
         ) : (
           <table className="stats leader-table">
@@ -156,13 +157,15 @@ function TeamLeaders(props: { fouls: Foul[]; games: number }) {
               ))}
             </tbody>
           </table>
-        )}
-      </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
 
-export function TeamsView(props: { games: Game[]; onOpen?: (id: string) => void; note?: string }) {
+export function TeamsView(props: { games: Game[]; onOpen?: (id: string) => void; note?: string; showPlayers?: boolean }) {
+  const showPlayers = props.showPlayers ?? true;
   const teams = useMemo(() => teamHistory(props.games), [props.games]);
   const [open, setOpen] = useState<string | null>(null);
   if (!teams.length)
@@ -198,7 +201,7 @@ export function TeamsView(props: { games: Game[]; onOpen?: (id: string) => void;
               <Metric label="personal" value={s.pf} />
               <Metric label="DQ" value={s.dq} />
             </div>
-            <TeamLeaders fouls={t.fouls} games={n} />
+            <TeamLeaders fouls={t.fouls} games={n} showPlayers={showPlayers} />
             {isOpen && (
               <ul className="history">
                 {t.games.map((g) => (
@@ -227,7 +230,7 @@ export function TeamsView(props: { games: Game[]; onOpen?: (id: string) => void;
       <p className="muted small pad-x">
         {props.note ??
           "Only your own games count here, so a team's numbers cover the games you worked, not its whole season."}{' '}
-        Players are matched by jersey number. *Nominal yards for accepted fouls.
+        {showPlayers ? 'Players are matched by jersey number. ' : ''}*Nominal yards for accepted fouls.
       </p>
     </div>
   );
@@ -255,7 +258,8 @@ export function StateTeamsView(props: { state: string; season: string }) {
       </p>
       <TeamsView
         games={data.games}
-        note={`Combined from every ${props.state} official who shares. A team only appears with the games those officials worked; school names are matched ignoring capitals and "High School"/"HS".`}
+        showPlayers={false}
+        note={`Combined from every ${props.state} official who shares. A team only appears with the games those officials worked; school names are matched ignoring capitals and "High School"/"HS". Jersey numbers are never shared, so player stats appear only in your own games.`}
       />
     </>
   );

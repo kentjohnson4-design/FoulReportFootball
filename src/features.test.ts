@@ -184,8 +184,9 @@ describe('statewide sharing', () => {
     });
     const s = toShared('u1', g);
     const text = JSON.stringify(s);
-    expect(text).not.toMatch(/Pat Lee|ref@example|private note|late|7:14/);
-    expect(s.fouls[0]).toEqual({ team: 'H', code: 'OH', player: '55', status: 'A', quarter: 1 });
+    expect(text).not.toMatch(/Pat Lee|ref@example|private note|late|7:14|player/);
+    expect(JSON.stringify(s.fouls)).not.toContain('55');
+    expect(s.fouls[0]).toEqual({ team: 'H', code: 'OH', status: 'A', quarter: 1 });
     expect(Object.keys(s).sort()).toEqual(['away', 'awayScore', 'date', 'fouls', 'gameId', 'home', 'homeScore', 'owner', 'season', 'updatedAt']);
     expect(isShareable(g)).toBe(true);
     expect(isShareable({ ...g, date: '2999-01-01' })).toBe(false);
@@ -204,5 +205,50 @@ describe('statewide sharing', () => {
     const central = teamHistory(sharedToGames(merged)).find((t) => t.name.toLowerCase().startsWith('central'))!;
     expect(central.games).toHaveLength(2);
     expect(central.fouls.map((f) => f.code).sort()).toEqual(['DOG', 'FST', 'OH']);
+  });
+  it('never shows jersey numbers from older shared copies', async () => {
+    const { hasPlayerData, sharedToGames, toShared } = await import('./stateShare');
+    const clean = toShared('u1', game({ id: 'a', date: '2026-09-04', fouls: [foul({ code: 'OH', player: '55' })] }));
+    const legacy = { ...clean, fouls: [{ ...clean.fouls[0], player: '55' }] };
+    expect(hasPlayerData(clean)).toBe(false);
+    expect(hasPlayerData(legacy)).toBe(true);
+    expect(sharedToGames([legacy])[0].fouls[0].player).toBe('');
+  });
+});
+
+describe('overtime timeouts', () => {
+  it('gives each team one timeout per overtime period', async () => {
+    const { otPeriods, timeoutsLeft, timeoutsUsed } = await import('./rules');
+    const g = game({ currentQuarter: 5, otPeriod: 1 });
+    expect(otPeriods(g)).toEqual([1]);
+    expect(timeoutsLeft(g, 'H', 5)).toBe(1);
+    g.timeouts = [{ id: 't1', team: 'H', quarter: 5, time: '', createdAt: 1 }];
+    expect(timeoutsLeft(g, 'H', 5)).toBe(0);
+    expect(timeoutsLeft(g, 'V', 5)).toBe(1);
+    // A new overtime period gives a fresh timeout; regulation timeouts don't carry over.
+    const g2 = { ...g, otPeriod: 2 };
+    expect(timeoutsLeft(g2, 'H', 5)).toBe(1);
+    g2.timeouts = [...g.timeouts, { id: 't2', team: 'H', quarter: 5, ot: 2, time: '', createdAt: 2 }];
+    expect(timeoutsLeft(g2, 'H', 5)).toBe(0);
+    expect(otPeriods(g2)).toEqual([1, 2]);
+    expect(timeoutsUsed(g2, 'H', 'OT', 1)).toHaveLength(1);
+    expect(timeoutsUsed(g2, 'H', 'OT')).toHaveLength(2);
+  });
+  it('lists timeouts by overtime period in the report', () => {
+    const g = game({
+      currentQuarter: 5,
+      otPeriod: 2,
+      timeouts: [
+        { id: 't1', team: 'H', quarter: 5, time: '', createdAt: 1 },
+        { id: 't2', team: 'V', quarter: 5, ot: 2, time: '', createdAt: 2 },
+      ],
+    });
+    const text = buildTextReport(g);
+    expect(text).toContain('TIMEOUTS – OT 1\n  H – Central: OT 1 —\n  V – North Ridge: —');
+    expect(text).toContain('TIMEOUTS – OT 2\n  H – Central: —\n  V – North Ridge: OT 2 —');
+  });
+  it('keeps the sent fingerprint of games without a second overtime', () => {
+    const g = game({ timeouts: [{ id: 't1', team: 'H', quarter: 5, time: '', createdAt: 1 }] });
+    expect(hashReport(g)).toBe(hashReport({ ...g, timeouts: [{ ...g.timeouts[0], ot: 1 }] }));
   });
 });

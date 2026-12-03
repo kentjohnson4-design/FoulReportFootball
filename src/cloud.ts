@@ -16,7 +16,7 @@ import {
 import type { FoulCode } from './data/codes';
 import { db } from './firebase';
 import { migrate } from './store';
-import { dedupeShared, isShareable, sharedToGames, toShared, type SharedGame } from './stateShare';
+import { dedupeShared, hasPlayerData, isShareable, sharedToGames, toShared, type SharedGame } from './stateShare';
 import type { CrewPos, Game } from './types';
 
 export interface Profile {
@@ -207,7 +207,9 @@ export function useStateSharing(user: User | null, profile: Profile | null | und
     getDocs(query(sharedCol(state), where('owner', '==', uid)))
       .then((snap) => {
         if (!live) return;
-        known.current = new Map(snap.docs.map((d) => [(d.data() as SharedGame).gameId, (d.data() as SharedGame).updatedAt]));
+        // Older copies that still include jersey numbers are left out, so they get re-uploaded without them.
+        const clean = snap.docs.map((d) => d.data() as SharedGame).filter((g) => !hasPlayerData(g));
+        known.current = new Map(clean.map((g) => [g.gameId, g.updatedAt]));
         setTick((t) => t + 1);
       })
       .catch(() => undefined);

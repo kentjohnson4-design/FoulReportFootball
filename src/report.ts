@@ -1,6 +1,6 @@
 import { CODE_MAP } from './data/codes';
-import { discipline, playerLabel, teamName, teamStats, timeoutsUsed } from './rules';
-import type { Game, PeriodKey, Team } from './types';
+import { discipline, otLabel, otOf, otPeriods, playerLabel, teamName, teamStats, timeoutsUsed } from './rules';
+import type { Game, PeriodKey, Team, Timeout } from './types';
 import { CREW_NAMES, CREW_POSITIONS, SIDE_NAMES, STATUS_NAMES, quarterLabel } from './types';
 
 export function fmtDate(iso: string): string {
@@ -27,13 +27,24 @@ export function tossLines(game: Game): string[] {
   return lines;
 }
 
+/** The halves and overtime periods a game's timeouts are grouped by, in order. */
+export function timeoutPeriods(game: Game): { label: string; half: 1 | 2 | 'OT'; ot?: number }[] {
+  return [
+    { label: 'Half 1', half: 1 as const },
+    { label: 'Half 2', half: 2 as const },
+    ...otPeriods(game).map((n) => ({ label: otLabel(n), half: 'OT' as const, ot: n })),
+  ];
+}
+
+const toWhen = (t: Timeout) => `${t.quarter === 5 ? otLabel(otOf(t)) : quarterLabel(t.quarter)} ${t.time || '—'}`;
+
 export function timeoutText(game: Game, team: Team): string {
-  const parts = ([1, 2, 'OT'] as const).map((h) => {
-    const used = timeoutsUsed(game, team, h);
-    const label = h === 'OT' ? 'OT' : `Half ${h}`;
-    return `${label}: ${used.length ? used.map((t) => `${quarterLabel(t.quarter)} ${t.time || '—'}`).join(', ') : 'none'}`;
-  });
-  return parts.join(' | ');
+  return timeoutPeriods(game)
+    .map((p) => {
+      const used = timeoutsUsed(game, team, p.half, p.ot);
+      return `${p.label}: ${used.length ? used.map(toWhen).join(', ') : 'none'}`;
+    })
+    .join(' | ');
 }
 
 export function periodTimeText(game: Game): string {
@@ -105,14 +116,14 @@ export function buildTextReport(game: Game, link?: string): string {
     }
   }
 
-  for (const half of [1, 2, 'OT'] as const) {
+  for (const p of timeoutPeriods(game)) {
     const lines = (['H', 'V'] as Team[]).map((t) => {
-      const used = timeoutsUsed(game, t, half);
-      return { t, text: used.length ? used.map((x) => `${quarterLabel(x.quarter)} ${x.time || '—'}`).join(', ') : '—', n: used.length };
+      const used = timeoutsUsed(game, t, p.half, p.ot);
+      return { t, text: used.length ? used.map(toWhen).join(', ') : '—', n: used.length };
     });
-    if (half === 'OT' && lines.every((x) => !x.n)) continue;
+    if (p.half === 'OT' && lines.every((x) => !x.n)) continue;
     L.push('');
-    L.push(`TIMEOUTS – ${half === 'OT' ? 'OT' : half === 1 ? '1ST HALF' : '2ND HALF'}`);
+    L.push(`TIMEOUTS – ${p.half === 1 ? '1ST HALF' : p.half === 2 ? '2ND HALF' : p.label}`);
     for (const x of lines) L.push(`  ${team(x.t)}: ${x.text}`);
   }
 
@@ -172,7 +183,7 @@ export function hashReport(game: Game): string {
   const content = JSON.stringify([
     game.date, game.home, game.away, game.homeScore, game.awayScore, game.homeKicker, game.awayKicker,
     game.fouls.map((f) => [f.quarter, f.time, f.team, f.code, f.side, f.player, f.status, f.official, f.note]),
-    game.timeouts.map((x) => [x.team, x.quarter, x.time]),
+    game.timeouts.map((x) => [x.team, x.quarter, x.time, ...(x.quarter === 5 && otOf(x) > 1 ? [otOf(x)] : [])]),
     game.crew, game.toss, game.periodTimes, game.notes,
   ]);
   let h = 5381;
