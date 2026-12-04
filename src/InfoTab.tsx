@@ -1,4 +1,4 @@
-import { teamName } from './rules';
+import { otLabel, otPeriods, otTime, setOtTime, teamName } from './rules';
 import { officialNames, schoolNames } from './stats';
 import { useMemo } from 'react';
 import type { Game, PeriodKey, Team, Toss } from './types';
@@ -105,11 +105,18 @@ export function InfoTab(props: { game: Game; allGames: Game[]; update: (p: Parti
       <section className="card">
         <h3>Period start / end (clock on the wall)</h3>
         <div className="period-grid">
-          {(['1', '2', '3', '4', 'OT'] as PeriodKey[]).map((k) => (
+          {(['1', '2', '3', '4'] as PeriodKey[]).map((k) => (
             <div key={k} className="period-row">
-              <span className="period-label">{k === 'OT' ? 'OT' : `Q${k}`}</span>
-              <WallTimeInput label={`${k} start`} value={game.periodTimes[k].start} onChange={(v) => setPeriod(k, 'start', v)} />
-              <WallTimeInput label={`${k} end`} value={game.periodTimes[k].end} onChange={(v) => setPeriod(k, 'end', v)} />
+              <span className="period-label">Q{k}</span>
+              <WallTimeInput label={`Q${k} start`} value={game.periodTimes[k].start} onChange={(v) => setPeriod(k, 'start', v)} />
+              <WallTimeInput label={`Q${k} end`} value={game.periodTimes[k].end} onChange={(v) => setPeriod(k, 'end', v)} />
+            </div>
+          ))}
+          {(otPeriods(game).length ? otPeriods(game) : [1]).map((n) => (
+            <div key={`ot${n}`} className="period-row">
+              <span className="period-label">{otLabel(n)}</span>
+              <WallTimeInput label={`${otLabel(n)} start`} value={otTime(game, n).start} onChange={(v) => update(setOtTime(game, n, { start: v }))} />
+              <WallTimeInput label={`${otLabel(n)} end`} value={otTime(game, n).end} onChange={(v) => update(setOtTime(game, n, { end: v }))} />
             </div>
           ))}
         </div>

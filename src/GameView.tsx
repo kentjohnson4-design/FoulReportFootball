@@ -3,7 +3,7 @@ import { CODE_MAP } from './data/codes';
 import { FoulForm } from './FoulForm';
 import { InfoTab } from './InfoTab';
 import { PeriodEndModal } from './PeriodEnd';
-import { clockError, discipline, halfOf, otLabel, otOf, otPeriods, playerLabel, sidelineCount, teamName, timeoutsLeft, timeoutsUsed, TIMEOUTS_PER_HALF, TIMEOUTS_PER_OT } from './rules';
+import { clockError, discipline, halfOf, otLabel, otOf, otPeriods, periodLabel, playerLabel, sidelineCount, teamName, timeoutsLeft, timeoutsUsed, TIMEOUTS_PER_HALF, TIMEOUTS_PER_OT } from './rules';
 import { uid } from './store';
 import type { Foul, Game, Quarter, Team, Timeout } from './types';
 import { QUARTERS, STATUS_NAMES, quarterLabel } from './types';
@@ -47,8 +47,9 @@ export function GameView(props: { game: Game; allGames: Game[]; onChange: (g: Ga
       );
     } else {
       changeFouls([...game.fouls, f], `Foul ${game.fouls.length + 1} saved: ${f.team} ${f.code}`, {
-        // A new foul in a later quarter means the game has moved on; follow it.
+        // A new foul in a later quarter (or overtime period) means the game has moved on; follow it.
         currentQuarter: f.quarter > game.currentQuarter ? f.quarter : game.currentQuarter,
+        ...(f.quarter === 5 && otOf(f) > (game.otPeriod ?? 1) ? { otPeriod: otOf(f) } : {}),
       });
     }
     setEditing(null);
@@ -242,7 +243,7 @@ function FoulsTab(props: { game: Game; onEdit: (f: Foul) => void }) {
                   <button type="button" className={`foul-row status-${f.status}`} onClick={() => props.onEdit(f)} aria-label={`Edit foul ${i + 1}`}>
                     <span className="n">{i + 1}</span>
                     <span className="when">
-                      {quarterLabel(f.quarter)}
+                      {periodLabel(f)}
                       <small>{f.time || '—'}</small>
                     </span>
                     <span className={`team-badge ${f.team}`}>{f.team}</span>
@@ -324,7 +325,7 @@ function TimeoutsTab(props: { game: Game; update: (p: Partial<Game>) => void }) 
                         title={i >= row.slots ? 'More timeouts than allowed: check this one' : undefined}
                         onClick={() => setEdit(t)}
                       >
-                        {t.quarter === 5 ? otLabel(otOf(t)) : quarterLabel(t.quarter)} {t.time || '—'}
+                        {periodLabel(t)} {t.time || '—'}
                       </button>
                     ) : (
                       <span key={i} className="to-slot">

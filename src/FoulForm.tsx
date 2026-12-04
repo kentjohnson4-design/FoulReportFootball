@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { CODE_MAP, DEFAULT_PLAYER, DEFAULT_SIDE, STARTER_COMMON, categoryOf, codeGroup, searchCodes } from './data/codes';
 import { codeFrequency } from './stats';
-import { bookFor, clockError, draftAlerts, teamName } from './rules';
+import { bookFor, clockError, draftAlerts, otLabel, otOf, otPeriods, teamName } from './rules';
 import { pushRecentCode, uid } from './store';
 import type { Foul, Game, Official, Quarter, Side, Status, Team } from './types';
 import { OFFICIALS, QUARTERS, SIDE_NAMES, STATUS_NAMES, quarterLabel } from './types';
@@ -11,6 +11,7 @@ export function blankFoul(game: Game): Foul {
   return {
     id: uid(),
     quarter: game.currentQuarter,
+    ...(game.currentQuarter === 5 ? { ot: game.otPeriod ?? 1 } : {}),
     time: '',
     team: '',
     code: '',
@@ -229,8 +230,25 @@ export function FoulForm(props: {
       />
 
       <Group label="Quarter">
-        <Chips<Quarter> label="Quarter" options={QUARTERS} value={d.quarter} onChange={(v) => v && set({ quarter: v as Quarter })} render={quarterLabel} />
+        <Chips<Quarter>
+          label="Quarter"
+          options={QUARTERS}
+          value={d.quarter}
+          onChange={(v) => v && set({ quarter: v as Quarter, ot: v === 5 ? (d.ot ?? props.game.otPeriod ?? 1) : undefined })}
+          render={quarterLabel}
+        />
       </Group>
+      {d.quarter === 5 && (
+        <Group label="Overtime period">
+          <Chips<number>
+            label="Overtime period"
+            options={Array.from({ length: Math.max(otPeriods(props.game).length, otOf(d)) + 1 }, (_, i) => i + 1)}
+            value={otOf(d)}
+            onChange={(v) => v && set({ ot: v as number })}
+            render={otLabel}
+          />
+        </Group>
+      )}
 
       <Group label="Fouling team was on">
         <Chips<Side>

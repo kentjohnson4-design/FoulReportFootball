@@ -15,7 +15,14 @@ export interface SharedFoul {
  * crew names, clock times, notes and the referee's email are never shared, so nothing
  * in the shared stats points to an individual player.
  */
+/**
+ * Version 2 copies carry no jersey numbers. The security rules only let other officials
+ * read version 2 copies, so anything shared before stays hidden until it is replaced.
+ */
+export const SHARE_VERSION = 2;
+
 export interface SharedGame {
+  v: number;
   owner: string;
   gameId: string;
   season: string;
@@ -33,6 +40,7 @@ export const isShareable = (g: Game) => !!g.home.trim() && !!g.away.trim() && (g
 
 export function toShared(uid: string, g: Game): SharedGame {
   return {
+    v: SHARE_VERSION,
     owner: uid,
     gameId: g.id,
     season: g.date.slice(0, 4),
@@ -63,10 +71,10 @@ export function dedupeShared(list: SharedGame[]): SharedGame[] {
 }
 
 /**
- * Copies shared before jersey numbers were dropped still carry a player field. They are
- * treated as out of date so the owner's app uploads a clean copy over them.
+ * Copies shared before jersey numbers were dropped (no version, or a player field) are out
+ * of date, so the owner's app uploads a clean copy over them.
  */
-export const hasPlayerData = (g: SharedGame) => (g.fouls ?? []).some((f) => 'player' in f);
+export const isOutdated = (g: SharedGame) => g.v !== SHARE_VERSION || (g.fouls ?? []).some((f) => 'player' in f);
 
 /** Turns shared records into game objects so the existing team stats can use them. */
 export function sharedToGames(list: SharedGame[]): Game[] {

@@ -12,6 +12,8 @@ export type PeriodKey = '1' | '2' | '3' | '4' | 'OT';
 export interface Foul {
   id: string;
   quarter: Quarter;
+  /** Which overtime period (1, 2, …) when quarter is 5. Absent means the first. */
+  ot?: number;
   /** Game clock when the flag was thrown, mm:ss. */
   time: string;
   team: Team | '';
@@ -66,7 +68,10 @@ export interface Game {
   refereeEmail: string;
   crew: Record<CrewPos, string>;
   toss: Toss;
+  /** Wall-clock start/end of each period; "OT" holds the first overtime period. */
   periodTimes: Record<PeriodKey, { start: string; end: string }>;
+  /** Start/end of overtime periods after the first, keyed by period number ("2", "3", …). */
+  otTimes?: Record<string, { start: string; end: string }>;
   fouls: Foul[];
   timeouts: Timeout[];
   currentQuarter: Quarter;

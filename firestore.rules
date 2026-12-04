@@ -30,12 +30,15 @@ service cloud.firestore {
     // read them ("give to get"). Each person can only write and delete their own records,
     // and only while their profile says they share in that state.
     match /stateStats/{state}/games/{docId} {
-      allow read: if verified() && (resource.data.owner == request.auth.uid || sharesIn(state));
+      // Other sharers can only read version 2 copies, which never contain jersey numbers;
+      // older copies stay visible only to their owner until the app replaces them.
+      allow read: if verified() && (resource.data.owner == request.auth.uid || (sharesIn(state) && resource.data.v == 2));
       allow create, update: if sharesIn(state)
         && request.resource.data.owner == request.auth.uid
         && docId == request.auth.uid + '_' + request.resource.data.gameId
         && (resource == null || resource.data.owner == request.auth.uid)
-        && request.resource.data.keys().hasOnly(['owner', 'gameId', 'season', 'date', 'home', 'away', 'homeScore', 'awayScore', 'fouls', 'updatedAt'])
+        && request.resource.data.v == 2
+        && request.resource.data.keys().hasOnly(['v', 'owner', 'gameId', 'season', 'date', 'home', 'away', 'homeScore', 'awayScore', 'fouls', 'updatedAt'])
         && request.resource.data.fouls is list && request.resource.data.fouls.size() <= 200;
       allow delete: if verified() && resource.data.owner == request.auth.uid;
     }

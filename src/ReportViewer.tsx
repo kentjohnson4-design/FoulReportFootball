@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react';
 import { CODE_MAP } from './data/codes';
 import { buildPdf } from './pdf';
 import { fmtDate, periodTimeText, reportFileName, timeoutText, tossLines } from './report';
-import { discipline, playerLabel, teamName, teamStats } from './rules';
+import { discipline, periodLabel, playerLabel, teamName, teamStats } from './rules';
 import { decodeGame } from './share';
 import { downloadBlob } from './store';
 import type { Game, Team } from './types';
-import { CREW_NAMES, CREW_POSITIONS, SIDE_NAMES, STATUS_NAMES, quarterLabel } from './types';
+import { CREW_NAMES, CREW_POSITIONS, SIDE_NAMES, STATUS_NAMES } from './types';
 
 type Filter = 'all' | Team;
 
@@ -87,7 +87,7 @@ export default function ReportViewer(props: { token: string; onClose: () => void
               <li key={f.id} className={f.status !== 'A' ? 'dim' : ''}>
                 <div className="pc-top">
                   <span className="muted">{n}.</span>
-                  <b>{quarterLabel(f.quarter)} {f.time || '—'}</b>
+                  <b>{periodLabel(f)} {f.time || '—'}</b>
                   <span className={`team-badge small ${f.team}`}>{f.team}</span>
                   <span>{teamName(game, f.team)}</span>
                 </div>
@@ -123,7 +123,7 @@ export default function ReportViewer(props: { token: string; onClose: () => void
                 {fouls.map(({ f, n }) => (
                   <tr key={f.id} className={f.status !== 'A' ? 'dim' : ''}>
                     <td>{n}</td>
-                    <td>{quarterLabel(f.quarter)}</td>
+                    <td>{periodLabel(f)}</td>
                     <td>{f.time || '—'}</td>
                     <td>
                       <span className={`team-badge small ${f.team}`}>{f.team}</span>

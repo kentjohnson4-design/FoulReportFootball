@@ -16,7 +16,7 @@ import {
 import type { FoulCode } from './data/codes';
 import { db } from './firebase';
 import { migrate } from './store';
-import { dedupeShared, hasPlayerData, isShareable, sharedToGames, toShared, type SharedGame } from './stateShare';
+import { dedupeShared, isOutdated, isShareable, SHARE_VERSION, sharedToGames, toShared, type SharedGame } from './stateShare';
 import type { CrewPos, Game } from './types';
 
 export interface Profile {
@@ -186,7 +186,9 @@ export async function unshareGame(uid: string, state: string, gameId: string) {
 
 export async function loadStateGames(state: string, season: string): Promise<{ games: Game[]; contributors: number; records: number }> {
   const col = sharedCol(state);
-  const snap = await getDocs(season === 'all' ? col : query(col, where('season', '==', season)));
+  // Only current-version copies (no jersey numbers) are readable by other officials.
+  const current = where('v', '==', SHARE_VERSION);
+  const snap = await getDocs(season === 'all' ? query(col, current) : query(col, current, where('season', '==', season)));
   const list = snap.docs.map((d) => d.data() as SharedGame);
   return { games: sharedToGames(dedupeShared(list)), contributors: new Set(list.map((g) => g.owner)).size, records: list.length };
 }
@@ -208,7 +210,7 @@ export function useStateSharing(user: User | null, profile: Profile | null | und
       .then((snap) => {
         if (!live) return;
         // Older copies that still include jersey numbers are left out, so they get re-uploaded without them.
-        const clean = snap.docs.map((d) => d.data() as SharedGame).filter((g) => !hasPlayerData(g));
+        const clean = snap.docs.map((d) => d.data() as SharedGame).filter((g) => !isOutdated(g));
         known.current = new Map(clean.map((g) => [g.gameId, g.updatedAt]));
         setTick((t) => t + 1);
       })

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { otLabel, reportIssues, teamName, timeoutsUsed, TIMEOUTS_PER_HALF } from './rules';
+import { otLabel, otTime, reportIssues, setOtTime, teamName, timeoutsUsed, TIMEOUTS_PER_HALF } from './rules';
 import { nowHHMM } from './store';
 import type { Game, PeriodKey, Quarter, Team } from './types';
 import { Chips, Field, Modal, WallTimeInput } from './ui';
@@ -23,11 +23,20 @@ export function PeriodEndModal(props: {
   const next = (period + 1) as Quarter;
   const nextKey = period < 5 ? keyOf(next) : null;
 
-  const [end, setEnd] = useState(game.periodTimes[key].end || nowHHMM());
+  const ot = game.otPeriod ?? 1;
+  const [end, setEnd] = useState((period === 5 ? otTime(game, ot).end : game.periodTimes[key].end) || nowHHMM());
   const [nextStart, setNextStart] = useState(nextKey ? game.periodTimes[nextKey].start || (isHalftime ? '' : nowHHMM()) : '');
   const [homeScore, setHomeScore] = useState(game.homeScore);
   const [awayScore, setAwayScore] = useState(game.awayScore);
   const [receive, setReceive] = useState<Team | ''>(game.toss.receive2ndHalf);
+
+  /** Records this overtime period's end, and optionally the next one's start. */
+  const otEnd = (startNext: boolean): Partial<Game> => {
+    const ended = { ...game, ...setOtTime(game, ot, { end }) };
+    if (!startNext) return setOtTime(game, ot, { end });
+    const next = setOtTime(ended, ot + 1, { start: otTime(ended, ot + 1).start || nowHHMM() });
+    return { periodTimes: ended.periodTimes, otTimes: ended.otTimes, ...next };
+  };
 
   const times = (withNext: boolean) => {
     const pt = { ...game.periodTimes, [key]: { ...game.periodTimes[key], end } };
@@ -36,7 +45,6 @@ export function PeriodEndModal(props: {
   };
 
   const halfIssues = reportIssues(game).filter((s) => s.startsWith('Foul') && (!isHalftime || /\((Q1|Q2) /.test(s)));
-  const ot = game.otPeriod ?? 1;
   const title = period === 5 ? `End of ${otLabel(ot)}` : isEnd ? 'End of the 4th quarter' : isHalftime ? 'Halftime' : `End of Q${period}`;
 
   const footer = isEnd ? (
@@ -62,7 +70,7 @@ export function PeriodEndModal(props: {
         </button>
       )}
       {period === 5 && (
-        <button type="button" className="btn" onClick={() => props.onDone({ homeScore, awayScore, otPeriod: ot + 1 }, false)}>
+        <button type="button" className="btn" onClick={() => props.onDone({ ...otEnd(true), homeScore, awayScore, otPeriod: ot + 1 }, false)}>
           Still tied: {otLabel(ot + 1)}
         </button>
       )}
@@ -70,7 +78,7 @@ export function PeriodEndModal(props: {
       <button
         type="button"
         className="btn primary"
-        onClick={() => props.onDone({ periodTimes: times(false), homeScore, awayScore, status: 'final' }, true)}
+        onClick={() => props.onDone({ ...(period === 5 ? otEnd(false) : { periodTimes: times(false) }), homeScore, awayScore, status: 'final' }, true)}
       >
         Final: review report
       </button>
@@ -100,7 +108,7 @@ export function PeriodEndModal(props: {
   return (
     <Modal title={title} onClose={props.onClose} footer={footer}>
       <div className="row2">
-        <Field label={`${period === 5 ? 'OT' : `Q${period}`} ended at`}>
+        <Field label={`${period === 5 ? otLabel(ot) : `Q${period}`} ended at`}>
           <WallTimeInput label="End time" value={end} onChange={setEnd} />
         </Field>
         {!isEnd && (

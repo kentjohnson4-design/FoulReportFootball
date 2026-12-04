@@ -187,7 +187,7 @@ describe('statewide sharing', () => {
     expect(text).not.toMatch(/Pat Lee|ref@example|private note|late|7:14|player/);
     expect(JSON.stringify(s.fouls)).not.toContain('55');
     expect(s.fouls[0]).toEqual({ team: 'H', code: 'OH', status: 'A', quarter: 1 });
-    expect(Object.keys(s).sort()).toEqual(['away', 'awayScore', 'date', 'fouls', 'gameId', 'home', 'homeScore', 'owner', 'season', 'updatedAt']);
+    expect(Object.keys(s).sort()).toEqual(['away', 'awayScore', 'date', 'fouls', 'gameId', 'home', 'homeScore', 'owner', 'season', 'updatedAt', 'v']);
     expect(isShareable(g)).toBe(true);
     expect(isShareable({ ...g, date: '2999-01-01' })).toBe(false);
     expect(isShareable({ ...g, date: '2999-01-01', status: 'final' })).toBe(true);
@@ -207,11 +207,14 @@ describe('statewide sharing', () => {
     expect(central.fouls.map((f) => f.code).sort()).toEqual(['DOG', 'FST', 'OH']);
   });
   it('never shows jersey numbers from older shared copies', async () => {
-    const { hasPlayerData, sharedToGames, toShared } = await import('./stateShare');
+    const { isOutdated, sharedToGames, toShared } = await import('./stateShare');
     const clean = toShared('u1', game({ id: 'a', date: '2026-09-04', fouls: [foul({ code: 'OH', player: '55' })] }));
-    const legacy = { ...clean, fouls: [{ ...clean.fouls[0], player: '55' }] };
-    expect(hasPlayerData(clean)).toBe(false);
-    expect(hasPlayerData(legacy)).toBe(true);
+    expect(clean.v).toBe(2);
+    const { v: _v, ...unversioned } = clean;
+    const legacy = { ...unversioned, fouls: [{ ...clean.fouls[0], player: '55' }] } as unknown as typeof clean;
+    expect(isOutdated(clean)).toBe(false);
+    expect(isOutdated(legacy)).toBe(true);
+    expect(isOutdated({ ...clean, fouls: legacy.fouls })).toBe(true);
     expect(sharedToGames([legacy])[0].fouls[0].player).toBe('');
   });
 });
@@ -250,5 +253,30 @@ describe('overtime timeouts', () => {
   it('keeps the sent fingerprint of games without a second overtime', () => {
     const g = game({ timeouts: [{ id: 't1', team: 'H', quarter: 5, time: '', createdAt: 1 }] });
     expect(hashReport(g)).toBe(hashReport({ ...g, timeouts: [{ ...g.timeouts[0], ot: 1 }] }));
+  });
+  it('labels fouls and times by overtime period', async () => {
+    const { otPeriods, periodLabel, setOtTime, reportIssues } = await import('./rules');
+    const { periodTimeText } = await import('./report');
+    let g = game({
+      currentQuarter: 5,
+      otPeriod: 2,
+      fouls: [foul({ quarter: 5, code: 'OH' }), foul({ quarter: 5, ot: 2, code: 'DPI', side: '' })],
+    });
+    expect(g.fouls.map(periodLabel)).toEqual(['OT 1', 'OT 2']);
+    expect(reportIssues(g).some((s) => s.startsWith('Foul 2 (OT 2 DPI)'))).toBe(true);
+    g = { ...g, ...setOtTime(g, 1, { start: '9:30 PM', end: '9:41 PM' }) };
+    g = { ...g, ...setOtTime(g, 2, { start: '9:42 PM', end: '9:50 PM' }) };
+    expect(g.periodTimes.OT).toEqual({ start: '9:30 PM', end: '9:41 PM' });
+    expect(otPeriods({ ...g, otPeriod: undefined, currentQuarter: 4 })).toEqual([1, 2]);
+    expect(periodTimeText(g)).toBe('OT 1 9:30 PM–9:41 PM | OT 2 9:42 PM–9:50 PM');
+    const text = buildTextReport(g);
+    expect(text).toContain('PENALTY 2\n  Quarter:   OT 2');
+    expect(text).toContain('End: 9:50 PM');
+    expect(text).toContain('  OT 1: 9:30 PM – 9:41 PM\n  OT 2: 9:42 PM – 9:50 PM');
+  });
+  it('keeps the sent fingerprint of fouls in a single overtime', () => {
+    const g = game({ fouls: [foul({ quarter: 5 })] });
+    expect(hashReport(g)).toBe(hashReport({ ...g, fouls: [{ ...g.fouls[0], ot: 1 }] }));
+    expect(hashReport(g)).not.toBe(hashReport({ ...g, fouls: [{ ...g.fouls[0], ot: 2 }] }));
   });
 });

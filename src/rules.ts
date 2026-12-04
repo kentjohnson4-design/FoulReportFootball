@@ -67,11 +67,31 @@ export const TIMEOUTS_PER_OT = 1;
 export const otOf = (t: { ot?: number }) => t.ot ?? 1;
 export const otLabel = (n: number) => `OT ${n}`;
 
-/** Every overtime period that has been played or has a timeout recorded in it. */
+/** "Q3", or "OT 2" for something in the second overtime period. */
+export const periodLabel = (x: { quarter: Quarter; ot?: number }) => (x.quarter === 5 ? otLabel(otOf(x)) : quarterLabel(x.quarter));
+
+/** Every overtime period that has been played or has a foul, timeout or time recorded in it. */
 export function otPeriods(game: Game): number[] {
-  const inOT = game.currentQuarter === 5 || game.timeouts.some((t) => t.quarter === 5);
-  const n = Math.max(inOT ? 1 : 0, game.otPeriod ?? 0, ...game.timeouts.filter((t) => t.quarter === 5).map(otOf));
+  const inOT = [...game.fouls, ...game.timeouts].filter((x) => x.quarter === 5);
+  const pt = game.periodTimes.OT;
+  const n = Math.max(
+    game.currentQuarter === 5 || inOT.length || pt.start || pt.end ? 1 : 0,
+    game.otPeriod ?? 0,
+    ...inOT.map(otOf),
+    ...Object.keys(game.otTimes ?? {}).map(Number),
+  );
   return Array.from({ length: n }, (_, i) => i + 1);
+}
+
+export type Span = { start: string; end: string };
+
+/** Wall-clock start/end of an overtime period. */
+export const otTime = (game: Game, n: number): Span => (n <= 1 ? game.periodTimes.OT : (game.otTimes?.[String(n)] ?? { start: '', end: '' }));
+
+/** The change to a game that sets an overtime period's start and/or end. */
+export function setOtTime(game: Game, n: number, patch: Partial<Span>): Partial<Game> {
+  const span = { ...otTime(game, n), ...patch };
+  return n <= 1 ? { periodTimes: { ...game.periodTimes, OT: span } } : { otTimes: { ...game.otTimes, [String(n)]: span } };
 }
 
 /** Timeouts a team used in a half, or in one overtime period (all of OT when ot is omitted). */
@@ -223,7 +243,7 @@ export function reportIssues(game: Game): string[] {
     if (!f.side) missing.push('O/D/K/R');
     if (!f.official) missing.push('calling official');
     if (!normPlayer(f.player) && (isUNS(f.code) || isDQ(f.code) || isPF(f.code))) missing.push('player number');
-    if (missing.length) issues.push(`Foul ${i + 1} (${quarterLabel(f.quarter)} ${f.code || ''}): ${missing.join(', ')}`);
+    if (missing.length) issues.push(`Foul ${i + 1} (${periodLabel(f)} ${f.code || ''}): ${missing.join(', ')}`);
   });
   return issues;
 }

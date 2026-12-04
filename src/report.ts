@@ -1,7 +1,7 @@
 import { CODE_MAP } from './data/codes';
-import { discipline, otLabel, otOf, otPeriods, playerLabel, teamName, teamStats, timeoutsUsed } from './rules';
+import { discipline, otLabel, otOf, otPeriods, otTime, periodLabel, playerLabel, teamName, teamStats, timeoutsUsed, type Span } from './rules';
 import type { Game, PeriodKey, Team, Timeout } from './types';
-import { CREW_NAMES, CREW_POSITIONS, SIDE_NAMES, STATUS_NAMES, quarterLabel } from './types';
+import { CREW_NAMES, CREW_POSITIONS, SIDE_NAMES, STATUS_NAMES } from './types';
 
 export function fmtDate(iso: string): string {
   const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -36,7 +36,7 @@ export function timeoutPeriods(game: Game): { label: string; half: 1 | 2 | 'OT';
   ];
 }
 
-const toWhen = (t: Timeout) => `${t.quarter === 5 ? otLabel(otOf(t)) : quarterLabel(t.quarter)} ${t.time || '—'}`;
+const toWhen = (t: Timeout) => `${periodLabel(t)} ${t.time || '—'}`;
 
 export function timeoutText(game: Game, team: Team): string {
   return timeoutPeriods(game)
@@ -47,15 +47,22 @@ export function timeoutText(game: Game, team: Team): string {
     .join(' | ');
 }
 
+const ORDINAL = ['1st', '2nd', '3rd', '4th'];
+
+/** Every period with a start or end time recorded, overtime periods included, in order. */
+export function periodSpans(game: Game): { short: string; long: string; span: Span }[] {
+  return [
+    ...(['1', '2', '3', '4'] as PeriodKey[]).map((k) => ({ short: `Q${k}`, long: ORDINAL[+k - 1], span: game.periodTimes[k] })),
+    ...otPeriods(game).map((n) => ({ short: otLabel(n), long: otLabel(n), span: otTime(game, n) })),
+  ].filter((p) => p.span.start || p.span.end);
+}
+
 export function periodTimeText(game: Game): string {
-  const keys: PeriodKey[] = ['1', '2', '3', '4', 'OT'];
-  return keys
-    .filter((k) => game.periodTimes[k].start || game.periodTimes[k].end)
-    .map((k) => `${k === 'OT' ? 'OT' : `Q${k}`} ${game.periodTimes[k].start || '?'}–${game.periodTimes[k].end || '?'}`)
+  return periodSpans(game)
+    .map((p) => `${p.short} ${p.span.start || '?'}–${p.span.end || '?'}`)
     .join(' | ');
 }
 
-const ORDINAL = ['1st', '2nd', '3rd', '4th'];
 const RULE = '------------------------------';
 
 /**
@@ -74,7 +81,8 @@ export function buildTextReport(game: Game, link?: string): string {
   L.push(`Away: ${teamName(game, 'V')}   Score: ${game.awayScore || '—'}`);
   if (game.homeKicker || game.awayKicker) L.push(`H Kick #: ${game.homeKicker || '—'}   V Kick #: ${game.awayKicker || '—'}`);
   const start = game.periodTimes['1'].start;
-  const end = game.periodTimes.OT.end || game.periodTimes['4'].end;
+  const ots = otPeriods(game);
+  const end = (ots.length ? otTime(game, ots[ots.length - 1]).end : '') || game.periodTimes['4'].end;
   if (start || end) L.push(`Start: ${start || '—'}   End: ${end || '—'}`);
 
   L.push('');
@@ -86,7 +94,7 @@ export function buildTextReport(game: Game, link?: string): string {
     const official = f.official ? `${f.official}${game.crew[f.official] ? ` – ${game.crew[f.official]}` : ''}` : '—';
     const player = playerLabel(f.player);
     L.push(`PENALTY ${i + 1}`);
-    L.push(`  Quarter:   ${f.quarter === 5 ? 'OT' : f.quarter}`);
+    L.push(`  Quarter:   ${f.quarter === 5 ? otLabel(otOf(f)) : f.quarter}`);
     L.push(`  Time:      ${f.time || '—'}`);
     L.push(`  Team:      ${team(f.team)}`);
     L.push(`  Foul:      ${f.code}${name ? ` – ${name}` : ''}`);
@@ -151,14 +159,11 @@ export function buildTextReport(game: Game, link?: string): string {
     if (t.otEnd) L.push(`  End: ${t.otEnd}`);
   }
 
-  const periods = (['1', '2', '3', '4', 'OT'] as PeriodKey[]).filter((k) => game.periodTimes[k].start || game.periodTimes[k].end);
+  const periods = periodSpans(game);
   if (periods.length) {
     L.push('');
     L.push('QUARTER TIMES');
-    for (const k of periods) {
-      const label = k === 'OT' ? 'OT' : ORDINAL[+k - 1];
-      L.push(`  ${label}: ${game.periodTimes[k].start || '—'} – ${game.periodTimes[k].end || '—'}`);
-    }
+    for (const p of periods) L.push(`  ${p.long}: ${p.span.start || '—'} – ${p.span.end || '—'}`);
   }
 
   if (game.notes.trim()) {
@@ -182,9 +187,12 @@ export function buildTextReport(game: Game, link?: string): string {
 export function hashReport(game: Game): string {
   const content = JSON.stringify([
     game.date, game.home, game.away, game.homeScore, game.awayScore, game.homeKicker, game.awayKicker,
-    game.fouls.map((f) => [f.quarter, f.time, f.team, f.code, f.side, f.player, f.status, f.official, f.note]),
+    // Overtime period numbers and later-OT times are added only when present, so games
+    // without a second overtime keep the fingerprint they had before these were tracked.
+    game.fouls.map((f) => [f.quarter, f.time, f.team, f.code, f.side, f.player, f.status, f.official, f.note, ...(f.quarter === 5 && otOf(f) > 1 ? [otOf(f)] : [])]),
     game.timeouts.map((x) => [x.team, x.quarter, x.time, ...(x.quarter === 5 && otOf(x) > 1 ? [otOf(x)] : [])]),
     game.crew, game.toss, game.periodTimes, game.notes,
+    ...(game.otTimes && Object.keys(game.otTimes).length ? [game.otTimes] : []),
   ]);
   let h = 5381;
   for (let i = 0; i < content.length; i++) h = ((h << 5) + h + content.charCodeAt(i)) | 0;

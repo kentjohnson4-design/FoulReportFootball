@@ -9,7 +9,12 @@ const game = (id: string) => ({ id, fouls: [], home: 'Central', away: 'North', u
 const profile = { name: 'Pat', state: 'OH', position: 'R', codeSetId: 'builtin', createdAt: 1 };
 const V = { email_verified: true };
 const as = (uid: string) => env.authenticatedContext(uid, V).firestore();
-const shared = (uid: string, gameId: string) => ({ owner: uid, gameId, season: '2026', date: '2026-09-04', home: 'Central', away: 'North', homeScore: '7', awayScore: '3', fouls: [{ team: 'H', code: 'OH', player: '55', status: 'A', quarter: 1 }], updatedAt: 1 });
+const shared = (uid: string, gameId: string) => ({ v: 2, owner: uid, gameId, season: '2026', date: '2026-09-04', home: 'Central', away: 'North', homeScore: '7', awayScore: '3', fouls: [{ team: 'H', code: 'OH', status: 'A', quarter: 1 }], updatedAt: 1 });
+// A copy written before jersey numbers were dropped: no version, and a player on each foul.
+const legacy = (uid: string, gameId: string) => {
+  const { v: _v, ...rest } = shared(uid, gameId);
+  return { ...rest, fouls: [{ team: 'H', code: 'OH', player: '55', status: 'A', quarter: 1 }] };
+};
 const codeSet = (published: boolean) => ({ state: 'OH', season: '2026', label: 'OH 2026', codes: [{ code: 'OH', name: 'Holding', yds: '10', category: 'other' }], published, updatedAt: 1 });
 
 beforeAll(async () => {
@@ -95,12 +100,13 @@ describe('email verification', () => {
 
 describe('combined state stats', () => {
   it('sharers in the state can read everyone’s shared games', async () => {
-    await assertSucceeds(getDocs(collection(as('carol'), 'stateStats/OH/games')));
-    await assertSucceeds(getDocs(query(collection(as('carol'), 'stateStats/OH/games'), where('season', '==', '2026'))));
+    const games = collection(as('carol'), 'stateStats/OH/games');
+    await assertSucceeds(getDocs(query(games, where('v', '==', 2))));
+    await assertSucceeds(getDocs(query(games, where('v', '==', 2), where('season', '==', '2026'))));
   });
   it('people who do not share, or share in another state, cannot', async () => {
-    await assertFails(getDocs(collection(as('erin'), 'stateStats/OH/games')));
-    await assertFails(getDocs(collection(as('tex'), 'stateStats/OH/games')));
+    await assertFails(getDocs(query(collection(as('erin'), 'stateStats/OH/games'), where('v', '==', 2))));
+    await assertFails(getDocs(query(collection(as('tex'), 'stateStats/OH/games'), where('v', '==', 2))));
     await assertFails(getDocs(collection(env.unauthenticatedContext().firestore(), 'stateStats/OH/games')));
   });
   it('a sharer can add, update and remove only their own records', async () => {
@@ -116,6 +122,20 @@ describe('combined state stats', () => {
   it('cannot share into another state or without consent', async () => {
     await assertFails(setDoc(doc(as('tex'), 'stateStats/OH/games/tex_g1'), shared('tex', 'g1')));
     await assertFails(setDoc(doc(as('erin'), 'stateStats/OH/games/erin_g1'), shared('erin', 'g1')));
+  });
+  it('older copies with jersey numbers are hidden from everyone but their owner, and cannot be written', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'stateStats/OH/games/dave_old'), legacy('dave', 'old'));
+    });
+    // Other sharers: unfiltered queries and direct reads of the old copy are refused.
+    await assertFails(getDocs(collection(as('carol'), 'stateStats/OH/games')));
+    await assertFails(getDoc(doc(as('carol'), 'stateStats/OH/games/dave_old')));
+    // The owner can still find it, replace it with a clean copy, or delete it.
+    await assertSucceeds(getDocs(query(collection(as('dave'), 'stateStats/OH/games'), where('owner', '==', 'dave'))));
+    await assertSucceeds(setDoc(doc(as('dave'), 'stateStats/OH/games/dave_old'), shared('dave', 'old')));
+    await assertSucceeds(getDoc(doc(as('carol'), 'stateStats/OH/games/dave_old')));
+    // New writes must be version 2 with no extra fields.
+    await assertFails(setDoc(doc(as('carol'), 'stateStats/OH/games/carol_g3'), legacy('carol', 'g3')));
   });
   it('someone who stopped sharing can still find and delete their old records', async () => {
     await env.withSecurityRulesDisabled(async (ctx) => {

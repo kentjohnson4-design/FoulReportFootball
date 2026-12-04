@@ -1,10 +1,10 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { CODE_MAP } from './data/codes';
-import { discipline, nominalYards, playerLabel, teamName, teamStats } from './rules';
+import { discipline, nominalYards, periodLabel, playerLabel, teamName, teamStats } from './rules';
 import { fmtDate, periodTimeText, timeoutText, tossLines } from './report';
 import type { Game, Team } from './types';
-import { CREW_POSITIONS, STATUS_NAMES, quarterLabel } from './types';
+import { CREW_POSITIONS, STATUS_NAMES } from './types';
 
 type DocWithTable = jsPDF & { lastAutoTable?: { finalY: number } };
 
@@ -48,7 +48,7 @@ export function buildPdf(game: Game, link?: string): Blob {
     body: game.fouls.length
       ? game.fouls.map((f, i) => [
           String(i + 1),
-          quarterLabel(f.quarter),
+          periodLabel(f),
           f.time || '—',
           `${f.team || '?'} - ${teamName(game, f.team)}`,
           f.code,
@@ -98,7 +98,7 @@ export function buildPdf(game: Game, link?: string): Blob {
     rows.push([
       d.dq.length ? 'Disqualified' : 'Unsportsmanlike',
       `${teamName(game, d.team)} ${playerLabel(d.player)}`,
-      [...new Set([...d.uns, ...d.dq])].map((f) => `${f.code} (${quarterLabel(f.quarter)} ${f.time || '—'})`).join(', '),
+      [...new Set([...d.uns, ...d.dq])].map((f) => `${f.code} (${periodLabel(f)} ${f.time || '—'})`).join(', '),
     ]);
   }
   for (const line of tossLines(game)) {
